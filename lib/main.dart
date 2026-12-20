@@ -2,17 +2,24 @@ import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/subscription/http_subscription_repository.dart';
+import 'core/subscription/subscription_credential_store.dart';
 import 'core/subscription/subscription_repository.dart';
 import 'domain/subscription.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const AexvaApp());
 }
 
 class AexvaApp extends StatelessWidget {
-  const AexvaApp({super.key, this.subscriptionRepository});
+  const AexvaApp({
+    super.key,
+    this.subscriptionRepository,
+    this.credentialStore,
+  });
 
   final SubscriptionRepository? subscriptionRepository;
+  final SubscriptionCredentialStore? credentialStore;
 
   @override
   Widget build(BuildContext context) {
@@ -37,15 +44,21 @@ class AexvaApp extends StatelessWidget {
       home: HomeScreen(
         subscriptionRepository:
             subscriptionRepository ?? HttpSubscriptionRepository(),
+        credentialStore: credentialStore ?? SecureSubscriptionCredentialStore(),
       ),
     );
   }
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.subscriptionRepository});
+  const HomeScreen({
+    super.key,
+    required this.subscriptionRepository,
+    required this.credentialStore,
+  });
 
   final SubscriptionRepository subscriptionRepository;
+  final SubscriptionCredentialStore credentialStore;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -56,6 +69,63 @@ class _HomeScreenState extends State<HomeScreen> {
   AexvaSubscription? _subscription;
   String? _errorMessage;
   bool _isImporting = false;
+  bool _isRestoring = true;
+  bool _hasSavedCredential = false;
+  bool _isRemoving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreSubscription();
+  }
+
+  Future<void> _restoreSubscription() async {
+    try {
+      final savedUrl = await widget.credentialStore.readSubscriptionUrl();
+      if (savedUrl != null) {
+        if (mounted) setState(() => _hasSavedCredential = true);
+        final uri = Uri.tryParse(savedUrl);
+        if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+          await widget.credentialStore.deleteSubscriptionUrl();
+          if (mounted) setState(() => _hasSavedCredential = false);
+        } else {
+          final subscription = await widget.subscriptionRepository.fetch(uri);
+          if (!mounted) return;
+          setState(() => _subscription = subscription);
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Не удалось восстановить подписку. Проверь подключение к интернету.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isRestoring = false);
+    }
+  }
+
+  Future<void> _removeSubscription() async {
+    setState(() => _isRemoving = true);
+    try {
+      await widget.credentialStore.deleteSubscriptionUrl();
+      if (!mounted) return;
+      setState(() {
+        _subscription = null;
+        _hasSavedCredential = false;
+        _subscriptionController.clear();
+        _errorMessage = null;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _errorMessage = 'Не удалось удалить сохранённую подписку.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isRemoving = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -87,6 +157,16 @@ class _HomeScreenState extends State<HomeScreen> {
       final subscription = await widget.subscriptionRepository.fetch(uri);
       if (!mounted) return;
       setState(() => _subscription = subscription);
+      try {
+        await widget.credentialStore.saveSubscriptionUrl(uri.toString());
+        if (mounted) setState(() => _hasSavedCredential = true);
+      } catch (_) {
+        if (mounted) {
+          setState(() {
+            _errorMessage = 'Подписка загружена, но не удалось безопасно сохранить её на устройстве.';
+          });
+        }
+      }
     } on SubscriptionFetchException catch (error) {
       if (!mounted) return;
       setState(() => _errorMessage = error.message);
@@ -212,7 +292,7 @@ class _HomeScreenState extends State<HomeScreen> {
               controller: _subscriptionController,
               keyboardType: TextInputType.url,
               autocorrect: false,
-              enabled: !_isImporting,
+              enabled: !_isImporting && !_isRestoring,
               decoration: InputDecoration(
                 hintText: 'https://…',
                 prefixIcon: const Icon(Icons.link_rounded),
@@ -228,7 +308,9 @@ class _HomeScreenState extends State<HomeScreen> {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: _isImporting ? null : _importSubscription,
+                onPressed: _isImporting || _isRestoring
+                    ? null
+                    : _importSubscription,
                 icon: _isImporting
                     ? const SizedBox(
                         width: 18,
@@ -244,6 +326,15 @@ class _HomeScreenState extends State<HomeScreen> {
               Text(
                 _errorMessage!,
                 style: const TextStyle(color: Color(0xFFFF8585), fontSize: 12),
+              ),
+            ],
+            if (_isRestoring) ...[
+              const SizedBox(height: 12),
+              const LinearProgressIndicator(),
+              const SizedBox(height: 6),
+              Text(
+                'Проверяем сохранённую подписку…',
+                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12),
               ),
             ],
             if (subscription != null) ...[
@@ -266,6 +357,19 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ],
+              ),
+            ],
+            if (_hasSavedCredential) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: _isRemoving ? null : _removeSubscription,
+                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                  label: Text(
+                    _isRemoving ? 'Удаление…' : 'Удалить подписку с устройства',
+                  ),
+                ),
               ),
             ],
           ],

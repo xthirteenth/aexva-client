@@ -21,7 +21,8 @@ The first HTTP adapter now accepts the proposed AEXVA Subscription API v1 JSON d
 ## Security requirements
 
 - Subscription token is a bearer secret. Never write it, full URL, or raw engine configuration to logs or analytics.
-- Store subscription credentials in platform secure storage (Android Keystore-backed storage / iOS Keychain) once persistence is implemented.
+- The subscription URL is a bearer credential and is persisted only through `flutter_secure_storage`: Android encrypted storage backed by Android Keystore and iOS Keychain. It is never copied into preferences, app logs, crash reports, or UI text.
+- On startup, the client re-fetches the saved subscription so server-side expiry, revocation, and entitlement changes remain authoritative. The raw URL is not prefilled into the text field. The user can explicitly delete the saved credential from the device.
 - Validate TLS and the AEXVA subscription host allowlist before release.
 - Do not embed Remnawave admin credentials or API tokens in the app.
 - Revoke/expiry/traffic limits remain authoritative on the server.

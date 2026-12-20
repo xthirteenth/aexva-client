@@ -1,8 +1,22 @@
+import 'package:aexva_client/core/subscription/subscription_credential_store.dart';
 import 'package:aexva_client/core/subscription/subscription_repository.dart';
 import 'package:aexva_client/domain/subscription.dart';
 import 'package:aexva_client/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show TextField;
+
+class FakeCredentialStore implements SubscriptionCredentialStore {
+  String? savedUrl;
+
+  @override
+  Future<String?> readSubscriptionUrl() async => savedUrl;
+
+  @override
+  Future<void> saveSubscriptionUrl(String value) async => savedUrl = value;
+
+  @override
+  Future<void> deleteSubscriptionUrl() async => savedUrl = null;
+}
 
 class FakeSubscriptionRepository implements SubscriptionRepository {
   @override
@@ -24,7 +38,8 @@ class FakeSubscriptionRepository implements SubscriptionRepository {
 
 void main() {
   testWidgets('shows the AEXVA subscription-first home screen', (tester) async {
-    await tester.pumpWidget(const AexvaApp());
+    await tester.pumpWidget(AexvaApp(credentialStore: FakeCredentialStore()));
+    await tester.pumpAndSettle();
 
     expect(find.text('AEXVA'), findsOneWidget);
     expect(find.text('Добавить подписку'), findsOneWidget);
@@ -33,9 +48,14 @@ void main() {
   });
 
   testWidgets('loads and displays AEXVA servers', (tester) async {
+    final store = FakeCredentialStore();
     await tester.pumpWidget(
-      AexvaApp(subscriptionRepository: FakeSubscriptionRepository()),
+      AexvaApp(
+        subscriptionRepository: FakeSubscriptionRepository(),
+        credentialStore: store,
+      ),
     );
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byType(TextField),
       'https://web.aexva.shop/subscription/test-token',
@@ -47,5 +67,33 @@ void main() {
     expect(find.text('Germany 1'), findsOneWidget);
     expect(find.text('DE'), findsOneWidget);
     expect(find.textContaining('Срок подписки:'), findsOneWidget);
+    expect(store.savedUrl, 'https://web.aexva.shop/subscription/test-token');
+    expect(find.text('Удалить подписку с устройства'), findsOneWidget);
   });
+
+  testWidgets(
+    'restores a saved subscription without displaying its bearer URL',
+    (tester) async {
+      final store = FakeCredentialStore()
+        ..savedUrl = 'https://web.aexva.shop/subscription/secret-token';
+      await tester.pumpWidget(
+        AexvaApp(
+          subscriptionRepository: FakeSubscriptionRepository(),
+          credentialStore: store,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Germany 1'), findsOneWidget);
+      expect(find.textContaining('secret-token'), findsNothing);
+      expect(find.text('Удалить подписку с устройства'), findsOneWidget);
+
+      await tester.tap(find.text('Удалить подписку с устройства'));
+      await tester.pumpAndSettle();
+
+      expect(store.savedUrl, isNull);
+      expect(find.text('Germany 1'), findsNothing);
+      expect(find.text('Не подключено'), findsOneWidget);
+    },
+  );
 }
