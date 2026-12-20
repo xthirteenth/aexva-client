@@ -15,6 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.3'
@@ -30,21 +32,51 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: third_party/mbox/go.mod
+          cache-dependency-path: third_party/mbox/go.sum
+      - uses: android-actions/setup-android@v3
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.3'
           cache: true
+      - name: Install Android SDK and NDK
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
       - run: flutter pub get
+      - run: tool/build_mbox_android.sh
       - run: flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aexva-android-debug
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
 
-  build-ios-simulator:
+  build-ios:
     needs: analyze-and-test
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: third_party/mbox/go.mod
+          cache-dependency-path: third_party/mbox/go.sum
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.3'
           cache: true
       - run: flutter pub get
+      - run: tool/build_mbox_ios.sh
+      - run: tool/setup_ios.sh
       - run: flutter build ios --simulator --no-codesign

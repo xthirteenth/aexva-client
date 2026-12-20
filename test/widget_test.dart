@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:aexva_client/core/subscription/subscription_credential_store.dart';
 import 'package:aexva_client/core/subscription/subscription_repository.dart';
 import 'package:aexva_client/domain/subscription.dart';
+import 'package:aexva_client/core/vpn/vpn_engine.dart';
 import 'package:aexva_client/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show TextField;
@@ -16,6 +19,36 @@ class FakeCredentialStore implements SubscriptionCredentialStore {
 
   @override
   Future<void> deleteSubscriptionUrl() async => savedUrl = null;
+}
+
+class FakeVpnEngine implements VpnEngine {
+  final _states = StreamController<VpnConnectionState>.broadcast();
+  final _stats = StreamController<VpnTrafficStats>.broadcast();
+  VpnConnectionState state = VpnConnectionState.disconnected;
+
+  @override
+  Future<void> prepare() async {}
+
+  @override
+  Future<void> connect(AexvaServer server) async {
+    state = VpnConnectionState.connected;
+    _states.add(state);
+  }
+
+  @override
+  Future<void> disconnect() async {
+    state = VpnConnectionState.disconnected;
+    _states.add(state);
+  }
+
+  @override
+  Stream<VpnConnectionState> get connectionStates async* {
+    yield state;
+    yield* _states.stream;
+  }
+
+  @override
+  Stream<VpnTrafficStats> get trafficStats => _stats.stream;
 }
 
 class FakeSubscriptionRepository implements SubscriptionRepository {
@@ -44,7 +77,12 @@ class FakeSubscriptionRepository implements SubscriptionRepository {
 
 void main() {
   testWidgets('shows the AEXVA subscription-first home screen', (tester) async {
-    await tester.pumpWidget(AexvaApp(credentialStore: FakeCredentialStore()));
+    await tester.pumpWidget(
+      AexvaApp(
+        credentialStore: FakeCredentialStore(),
+        vpnEngine: FakeVpnEngine(),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('AEXVA'), findsOneWidget);
@@ -59,6 +97,7 @@ void main() {
       AexvaApp(
         subscriptionRepository: FakeSubscriptionRepository(),
         credentialStore: store,
+        vpnEngine: FakeVpnEngine(),
       ),
     );
     await tester.pumpAndSettle();
@@ -81,6 +120,38 @@ void main() {
     expect(find.textContaining('Сервер: Finland 1.'), findsOneWidget);
   });
 
+  testWidgets('connects and disconnects through the VPN engine', (
+    tester,
+  ) async {
+    final store = FakeCredentialStore();
+    final engine = FakeVpnEngine();
+    await tester.pumpWidget(
+      AexvaApp(
+        subscriptionRepository: FakeSubscriptionRepository(),
+        credentialStore: store,
+        vpnEngine: engine,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextField),
+      'https://web.aexva.shop/subscription/test-token',
+    );
+    await tester.tap(find.text('Добавить подписку'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Подключиться'));
+    await tester.pumpAndSettle();
+    expect(engine.state, VpnConnectionState.connected);
+    expect(find.text('Защищённое соединение'), findsOneWidget);
+    expect(find.text('Отключиться'), findsOneWidget);
+
+    await tester.tap(find.text('Отключиться'));
+    await tester.pumpAndSettle();
+    expect(engine.state, VpnConnectionState.disconnected);
+    expect(find.text('Не подключено'), findsOneWidget);
+  });
+
   testWidgets(
     'restores a saved subscription without displaying its bearer URL',
     (tester) async {
@@ -90,6 +161,7 @@ void main() {
         AexvaApp(
           subscriptionRepository: FakeSubscriptionRepository(),
           credentialStore: store,
+          vpnEngine: FakeVpnEngine(),
         ),
       );
       await tester.pumpAndSettle();

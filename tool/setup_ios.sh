@@ -9,6 +9,9 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 1
 fi
 
+# Flutter/Xcode builds are also kept off undersized application hosts.
+"$ROOT/tool/check_build_resources.sh"
+
 flutter pub get
 # Flutter generates its plugin Swift package during the first iOS build.
 flutter build ios --no-codesign

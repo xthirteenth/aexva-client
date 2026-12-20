@@ -9,6 +9,9 @@ fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENGINE="$ROOT/third_party/mbox"
 PLUGIN="$ROOT/third_party/flutter-sing-box"
+
+# Never compile the native core on a small application/production host.
+"$ROOT/tool/check_build_resources.sh"
 EXPECTED_MBOX_REV="4a94ac692ebd54899b768ba744418851fb164092"
 EXPECTED_PLUGIN_REV="e45cec214a968b405d837ef35cc7ebbaa0b169fc"
 
@@ -25,7 +28,17 @@ actual_plugin_rev="$(git -C "$PLUGIN" rev-parse HEAD)"
 
 cd "$ENGINE"
 go run ./cmd/internal/build_libbox -target apple -platform ios,iossimulator
-mkdir -p "$PLUGIN/ios/sing_box/Frameworks"
-rm -rf "$PLUGIN/ios/sing_box/Frameworks/Libbox.xcframework"
-ditto Libbox.xcframework "$PLUGIN/ios/sing_box/Frameworks/Libbox.xcframework"
-printf 'Installed mbox XCFramework for the pinned Swift Package Manager plugin at %s\n' "$PLUGIN/ios/sing_box/Frameworks/Libbox.xcframework"
+FRAMEWORKS="$PLUGIN/ios/sing_box/Frameworks"
+TARGET="$FRAMEWORKS/Libbox.xcframework"
+STAGING="$FRAMEWORKS/Libbox.xcframework.new"
+mkdir -p "$FRAMEWORKS"
+rm -rf "$STAGING"
+ditto Libbox.xcframework "$STAGING"
+[[ -f "$STAGING/Info.plist" ]] || {
+  echo "The generated mbox XCFramework is incomplete." >&2
+  rm -rf "$STAGING"
+  exit 1
+}
+rm -rf "$TARGET"
+mv "$STAGING" "$TARGET"
+printf 'Installed mbox XCFramework for the pinned Swift Package Manager plugin at %s\n' "$TARGET"

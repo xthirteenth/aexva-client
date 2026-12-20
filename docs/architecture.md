@@ -43,4 +43,23 @@ The first HTTP adapter now accepts the proposed AEXVA Subscription API v1 JSON d
 
 ## Engine integration gate
 
-The selected core is the pinned `mbox` Mieru fork and the selected platform bridge is the `sing_box` Flutter plugin. The Dart adapter and source pin are in place, but native artifacts, the authenticated profile resolver, and device-level tunnel tests are not. Do not enable a fake connected state or implement a tunnel stub that captures traffic without forwarding it. The Connect action remains disabled until the real core and OS-native tunnel pass the proof-of-concept matrix in [engine-decision.md](engine-decision.md).
+The selected core is the pinned mbox Mieru fork and the selected platform bridge is the sing_box Flutter plugin. The Dart adapter requests a real native connection and lets the plugin add the default TUN inbound and routing rules. The UI exposes Connect only after native plugin initialization succeeds; connected state is mapped from native events, never optimistically fabricated. Native artifacts, the authenticated profile endpoint, and device-level tunnel tests are still outstanding, so this remains a development build until the proof-of-concept matrix in [engine-decision.md](engine-decision.md) passes.
+
+## Mobile VPN profile endpoint
+
+The app's HttpEngineProfileRepository resolves engine_profile_id by appending
+/profiles/{engine_profile_id} to the imported bearer subscription URL. The
+required response shape and authorization rules are specified in
+[mobile-profile-api-contract.md](mobile-profile-api-contract.md). This endpoint
+does not exist in the current backend yet; the app must not be considered
+production-connectable until the backend implements it and an integration test
+confirms the returned configuration is accepted by the pinned mbox core.
+
+## Native build safety and CI
+
+Native mbox builds are not run on the DEV application server. The build scripts
+call tool/check_build_resources.sh and refuse to proceed below 6 GiB RAM or
+10 GiB free disk. Android Gradle parallelism and heap are bounded. CI checks
+out submodules recursively, builds the pinned mbox Android AAR and iOS
+XCFramework, generates the iOS Packet Tunnel target, then builds platform
+artifacts on dedicated hosted runners.

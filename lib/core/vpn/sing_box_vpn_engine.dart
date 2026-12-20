@@ -22,7 +22,7 @@ class SingBoxVpnEngine implements VpnEngine {
   @override
   Future<void> connect(AexvaServer server) async {
     final config = await _profileRepository.loadConfig(server);
-    await _singBox.connect(config, applyRules: false, waitUntilConnected: true);
+    await _singBox.connect(config, applyRules: true, waitUntilConnected: true);
   }
 
   @override

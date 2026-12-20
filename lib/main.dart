@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/subscription/http_subscription_repository.dart';
 import 'core/subscription/subscription_credential_store.dart';
 import 'core/subscription/subscription_repository.dart';
+import 'core/vpn/http_engine_profile_repository.dart';
+import 'core/vpn/sing_box_vpn_engine.dart';
+import 'core/vpn/vpn_engine.dart';
 import 'domain/subscription.dart';
 
 void main() {
@@ -16,14 +21,25 @@ class AexvaApp extends StatelessWidget {
     super.key,
     this.subscriptionRepository,
     this.credentialStore,
+    this.vpnEngine,
   });
 
   final SubscriptionRepository? subscriptionRepository;
   final SubscriptionCredentialStore? credentialStore;
+  final VpnEngine? vpnEngine;
 
   @override
   Widget build(BuildContext context) {
     const brand = Color(0xFF7955E8);
+    final store = credentialStore ?? SecureSubscriptionCredentialStore();
+    final engine =
+        vpnEngine ??
+        SingBoxVpnEngine(
+          profileRepository: HttpEngineProfileRepository(
+            credentialStore: store,
+          ),
+        );
+
     return MaterialApp(
       title: 'AEXVA',
       debugShowCheckedModeBanner: false,
@@ -44,7 +60,8 @@ class AexvaApp extends StatelessWidget {
       home: HomeScreen(
         subscriptionRepository:
             subscriptionRepository ?? HttpSubscriptionRepository(),
-        credentialStore: credentialStore ?? SecureSubscriptionCredentialStore(),
+        credentialStore: store,
+        vpnEngine: engine,
       ),
     );
   }
@@ -55,10 +72,12 @@ class HomeScreen extends StatefulWidget {
     super.key,
     required this.subscriptionRepository,
     required this.credentialStore,
+    required this.vpnEngine,
   });
 
   final SubscriptionRepository subscriptionRepository;
   final SubscriptionCredentialStore credentialStore;
+  final VpnEngine vpnEngine;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -66,18 +85,98 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _subscriptionController = TextEditingController();
+  StreamSubscription<VpnConnectionState>? _connectionSubscription;
+  StreamSubscription<VpnTrafficStats>? _trafficSubscription;
+
   AexvaSubscription? _subscription;
   String? _selectedServerId;
   String? _errorMessage;
+  String? _engineError;
+  VpnConnectionState _vpnState = VpnConnectionState.preparing;
+  VpnTrafficStats? _trafficStats;
+
   bool _isImporting = false;
   bool _isRestoring = true;
   bool _hasSavedCredential = false;
   bool _isRemoving = false;
+  bool _isEngineReady = false;
+  bool _isPreparingEngine = false;
+  bool _isVpnActionInProgress = false;
+
+  bool get _vpnActive =>
+      _vpnState == VpnConnectionState.connected ||
+      _vpnState == VpnConnectionState.reconnecting;
+
+  AexvaServer? get _selectedServer {
+    final servers = _subscription?.servers;
+    if (servers == null || servers.isEmpty) return null;
+    for (final server in servers) {
+      if (server.id == _selectedServerId) return server;
+    }
+    return servers.first;
+  }
 
   @override
   void initState() {
     super.initState();
     _restoreSubscription();
+    _prepareVpnEngine();
+  }
+
+  Future<void> _prepareVpnEngine() async {
+    if (_isPreparingEngine) return;
+    setState(() {
+      _isPreparingEngine = true;
+      _engineError = null;
+    });
+    try {
+      await widget.vpnEngine.prepare();
+      if (!mounted) return;
+      setState(() {
+        _isEngineReady = true;
+        _vpnState = VpnConnectionState.disconnected;
+        _engineError = null;
+      });
+      _connectionSubscription = widget.vpnEngine.connectionStates.listen(
+        _handleConnectionState,
+        onError: (Object _) {
+          if (mounted) {
+            setState(() {
+              _vpnState = VpnConnectionState.failed;
+              _engineError =
+                  'Потеряна связь с VPN-движком. Перезапусти приложение.';
+            });
+          }
+        },
+      );
+      _trafficSubscription = widget.vpnEngine.trafficStats.listen((stats) {
+        if (mounted) setState(() => _trafficStats = stats);
+      }, onError: (Object _) {});
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isEngineReady = false;
+        _vpnState = VpnConnectionState.failed;
+        _engineError = 'VPN-движок пока не готов. Проверь сборку приложения и нативного ядра.';
+      });
+    } finally {
+      if (mounted) setState(() => _isPreparingEngine = false);
+    }
+  }
+
+  void _handleConnectionState(VpnConnectionState state) {
+    if (!mounted) return;
+    setState(() {
+      _vpnState = state;
+      if (state == VpnConnectionState.connected) {
+        _engineError = null;
+      } else if (state == VpnConnectionState.failed) {
+        _engineError ??= 'Не удалось установить VPN-соединение.';
+      }
+      if (state == VpnConnectionState.disconnected) {
+        _trafficStats = null;
+      }
+    });
   }
 
   Future<void> _restoreSubscription() async {
@@ -86,7 +185,11 @@ class _HomeScreenState extends State<HomeScreen> {
       if (savedUrl != null) {
         if (mounted) setState(() => _hasSavedCredential = true);
         final uri = Uri.tryParse(savedUrl);
-        if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+        if (uri == null ||
+            uri.scheme != 'https' ||
+            uri.host.isEmpty ||
+            uri.userInfo.isNotEmpty ||
+            uri.hasFragment) {
           await widget.credentialStore.deleteSubscriptionUrl();
           if (mounted) setState(() => _hasSavedCredential = false);
         } else {
@@ -112,6 +215,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _removeSubscription() async {
     setState(() => _isRemoving = true);
     try {
+      if (_vpnState == VpnConnectionState.connected ||
+          _vpnState == VpnConnectionState.reconnecting) {
+        await widget.vpnEngine.disconnect();
+      }
       await widget.credentialStore.deleteSubscriptionUrl();
       if (!mounted) return;
       setState(() {
@@ -120,6 +227,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _hasSavedCredential = false;
         _subscriptionController.clear();
         _errorMessage = null;
+        _engineError = null;
       });
     } catch (_) {
       if (mounted) {
@@ -135,6 +243,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _subscriptionController.dispose();
+    _connectionSubscription?.cancel();
+    _trafficSubscription?.cancel();
     super.dispose();
   }
 
@@ -160,31 +270,60 @@ class _HomeScreenState extends State<HomeScreen> {
 
     try {
       final subscription = await widget.subscriptionRepository.fetch(uri);
+      await widget.credentialStore.saveSubscriptionUrl(uri.toString());
       if (!mounted) return;
       setState(() {
         _subscription = subscription;
         _selectedServerId = subscription.servers.first.id;
+        _hasSavedCredential = true;
       });
-      try {
-        await widget.credentialStore.saveSubscriptionUrl(uri.toString());
-        if (mounted) setState(() => _hasSavedCredential = true);
-      } catch (_) {
-        if (mounted) {
-          setState(() {
-            _errorMessage = 'Подписка загружена, но не удалось безопасно сохранить её на устройстве.';
-          });
-        }
-      }
     } on SubscriptionFetchException catch (error) {
       if (!mounted) return;
       setState(() => _errorMessage = error.message);
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Не удалось загрузить подписку. Попробуй ещё раз.';
+        _errorMessage =
+            'Не удалось загрузить подписку или безопасно сохранить ссылку.';
       });
     } finally {
       if (mounted) setState(() => _isImporting = false);
+    }
+  }
+
+  Future<void> _toggleVpn() async {
+    final server = _selectedServer;
+    if (server == null || !_isEngineReady || _isVpnActionInProgress) return;
+
+    setState(() {
+      _isVpnActionInProgress = true;
+      _engineError = null;
+    });
+
+    try {
+      if (_vpnState == VpnConnectionState.connected ||
+          _vpnState == VpnConnectionState.reconnecting) {
+        await widget.vpnEngine.disconnect();
+      } else {
+        _handleConnectionState(VpnConnectionState.connecting);
+        await widget.vpnEngine.connect(server);
+      }
+    } on EngineProfileException catch (error) {
+      if (mounted) {
+        setState(() {
+          _vpnState = VpnConnectionState.failed;
+          _engineError = error.message;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _vpnState = VpnConnectionState.failed;
+          _engineError = 'Не удалось подключиться. Проверь доступность сервера и конфигурацию.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isVpnActionInProgress = false);
     }
   }
 
@@ -230,7 +369,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 18),
                 Center(
                   child: Text(
-                    'AEXVA Client · ранний прототип',
+                    'AEXVA Client',
                     style: TextStyle(
                       color: colors.onSurfaceVariant.withValues(alpha: 0.7),
                       fontSize: 11,
@@ -300,7 +439,11 @@ class _HomeScreenState extends State<HomeScreen> {
               controller: _subscriptionController,
               keyboardType: TextInputType.url,
               autocorrect: false,
-              enabled: !_isImporting && !_isRestoring,
+              enabled:
+                  !_isImporting &&
+                  !_isRestoring &&
+                  !_vpnActive &&
+                  !_isVpnActionInProgress,
               decoration: InputDecoration(
                 hintText: 'https://…',
                 prefixIcon: const Icon(Icons.link_rounded),
@@ -316,7 +459,11 @@ class _HomeScreenState extends State<HomeScreen> {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: _isImporting || _isRestoring
+                onPressed:
+                    _isImporting ||
+                        _isRestoring ||
+                        _vpnActive ||
+                        _isVpnActionInProgress
                     ? null
                     : _importSubscription,
                 icon: _isImporting
@@ -372,7 +519,9 @@ class _HomeScreenState extends State<HomeScreen> {
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton.icon(
-                  onPressed: _isRemoving ? null : _removeSubscription,
+                  onPressed: _isRemoving || _isVpnActionInProgress
+                      ? null
+                      : _removeSubscription,
                   icon: const Icon(Icons.delete_outline_rounded, size: 18),
                   label: Text(
                     _isRemoving ? 'Удаление…' : 'Удалить подписку с устройства',
@@ -399,7 +548,9 @@ class _HomeScreenState extends State<HomeScreen> {
           (server) => Card(
             child: ListTile(
               selected: server.id == _selectedServerId,
-              onTap: () => setState(() => _selectedServerId = server.id),
+              onTap: _vpnActive || _isVpnActionInProgress
+                  ? null
+                  : () => setState(() => _selectedServerId = server.id),
               leading: CircleAvatar(
                 backgroundColor: colors.primaryContainer,
                 child: Text(server.countryCode),
@@ -424,6 +575,20 @@ class _HomeScreenState extends State<HomeScreen> {
     ColorScheme colors,
     AexvaSubscription? subscription,
   ) {
+    final server = _selectedServer;
+    final connected = _vpnState == VpnConnectionState.connected;
+    final busy =
+        _vpnState == VpnConnectionState.connecting ||
+        _vpnState == VpnConnectionState.preparing ||
+        _vpnState == VpnConnectionState.disconnecting ||
+        _vpnState == VpnConnectionState.reconnecting ||
+        _isVpnActionInProgress;
+    final statusColor = connected
+        ? const Color(0xFF4CCB8A)
+        : busy
+        ? const Color(0xFFFFC266)
+        : colors.onSurfaceVariant;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -434,36 +599,131 @@ class _HomeScreenState extends State<HomeScreen> {
               height: 104,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: colors.outlineVariant, width: 2),
+                border: Border.all(color: statusColor, width: 2),
+                boxShadow: connected
+                    ? [
+                        BoxShadow(
+                          color: statusColor.withValues(alpha: 0.18),
+                          blurRadius: 28,
+                          spreadRadius: 4,
+                        ),
+                      ]
+                    : null,
               ),
               child: Icon(
                 Icons.power_settings_new_rounded,
                 size: 43,
-                color: colors.onSurfaceVariant,
+                color: statusColor,
               ),
             ),
             const SizedBox(height: 14),
-            const Text(
-              'Не подключено',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            Text(
+              _statusLabel,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 5),
             Text(
               subscription == null
                   ? 'Сначала добавь подписку'
-                  : 'Сервер: ${subscription.servers.firstWhere((server) => server.id == _selectedServerId).name}. Подключение станет доступно после проверки VPN-ядра.',
+                  : server == null
+                  ? 'В подписке нет доступных серверов'
+                  : 'Сервер: ${server.name}.',
               style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
               textAlign: TextAlign.center,
             ),
+            if (connected && _trafficStats != null) ...[
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _trafficValue(
+                    Icons.download_rounded,
+                    _formatRate(_trafficStats!.downloadBytesPerSecond),
+                  ),
+                  _trafficValue(
+                    Icons.upload_rounded,
+                    _formatRate(_trafficStats!.uploadBytesPerSecond),
+                  ),
+                ],
+              ),
+            ],
+            if (_engineError != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _engineError!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Color(0xFFFF8585), fontSize: 12),
+              ),
+            ],
+            if (!_isEngineReady && _engineError == null) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Подготавливаем VPN-движок…',
+                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12),
+              ),
+            ],
+            if (!_isEngineReady && _engineError != null) ...[
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: _isPreparingEngine ? null : _prepareVpnEngine,
+                child: const Text('Повторить подготовку VPN'),
+              ),
+            ],
             const SizedBox(height: 18),
-            const SizedBox(
+            SizedBox(
               width: double.infinity,
-              child: FilledButton(onPressed: null, child: Text('Подключиться')),
+              child: FilledButton(
+                onPressed:
+                    subscription == null ||
+                        server == null ||
+                        !_isEngineReady ||
+                        _isVpnActionInProgress ||
+                        _isImporting ||
+                        _isRestoring
+                    ? null
+                    : _toggleVpn,
+                child: Text(
+                  _isVpnActionInProgress
+                      ? (connected ? 'Отключение…' : 'Подключение…')
+                      : _vpnActive
+                      ? 'Отключиться'
+                      : 'Подключиться',
+                ),
+              ),
             ),
           ],
         ),
       ),
     );
+  }
+
+  Widget _trafficValue(IconData icon, String value) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16),
+        const SizedBox(width: 5),
+        Text(value, style: const TextStyle(fontSize: 12)),
+      ],
+    );
+  }
+
+  String get _statusLabel => switch (_vpnState) {
+    VpnConnectionState.disconnected => 'Не подключено',
+    VpnConnectionState.preparing => 'Подготовка VPN',
+    VpnConnectionState.connecting => 'Подключение…',
+    VpnConnectionState.connected => 'Защищённое соединение',
+    VpnConnectionState.reconnecting => 'Переподключение…',
+    VpnConnectionState.disconnecting => 'Отключение…',
+    VpnConnectionState.failed => 'Ошибка подключения',
+  };
+
+  String _formatRate(int bytesPerSecond) {
+    if (bytesPerSecond < 1024) return '$bytesPerSecond Б/с';
+    if (bytesPerSecond < 1024 * 1024) {
+      return '${(bytesPerSecond / 1024).toStringAsFixed(1)} КБ/с';
+    }
+    return '${(bytesPerSecond / (1024 * 1024)).toStringAsFixed(1)} МБ/с';
   }
 
   String _formatDate(DateTime date) =>

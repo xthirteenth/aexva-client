@@ -5,6 +5,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENGINE="$ROOT/third_party/mbox"
 OUT="$ROOT/build/mbox/android"
 PLUGIN="$ROOT/third_party/flutter-sing-box"
+
+# Never compile the native core on a small application/production host.
+"$ROOT/tool/check_build_resources.sh"
 EXPECTED_MBOX_REV="4a94ac692ebd54899b768ba744418851fb164092"
 EXPECTED_PLUGIN_REV="e45cec214a968b405d837ef35cc7ebbaa0b169fc"
 
