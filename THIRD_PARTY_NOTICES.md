@@ -19,3 +19,17 @@ corresponding source for distributed client builds must include this
 repository, the pinned engine source, and the build instructions and scripts
 needed to reproduce the bundled mobile engine. Update this notice whenever the
 engine revision or build inputs change.
+
+## `sing_box` Flutter platform bridge
+
+- Package: `sing_box` version `1.1.1`
+- Source: https://github.com/QUSAD-prod/sing_box
+- Source path: `third_party/flutter-sing-box` Git submodule
+- Pinned revision: `e45cec214a968b405d837ef35cc7ebbaa0b169fc`
+- License: GNU General Public License, version 3 or (at your option) any later version.
+
+This package supplies the Flutter-facing Android VPN service and iOS Network
+Extension integration. AEXVA builds and links its own `libbox` artifacts from
+the pinned `third_party/mbox` source rather than using the package's default
+upstream sing-box core binaries. Preserve the package's source and license
+notices when redistributing the client.

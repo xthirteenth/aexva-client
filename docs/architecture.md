@@ -9,8 +9,8 @@ The mobile client is an AEXVA-only client. It must reject generic third-party pr
 1. **Presentation (Flutter/Dart)** — subscription entry, server list, connection state, traffic counters, settings.
 2. **Subscription provider** — retrieves and validates the AEXVA subscription document. It is intentionally independent from the current Remnawave URL/format.
 3. **Domain model** — normalized `Subscription`, `Server`, `Entitlement`, and `ConnectionStatus` objects. No protocol-specific fields in widgets.
-4. **VPN engine adapter** — narrow API for `prepare`, `connect(serverId)`, `disconnect`, status, traffic, and logs.
-5. **Platform host** — Android `VpnService`; iOS `NetworkExtension` Packet Tunnel extension. VPN lifecycle must be owned by the OS-native service/extension, not by a Flutter screen lifecycle.
+4. **VPN engine adapter** — `SingBoxVpnEngine` maps native lifecycle and traffic events into the app domain. It resolves opaque `engine_profile_id` values through `EngineProfileRepository`; raw protocol credentials never enter presentation models.
+5. **Platform host** — the `sing_box` Flutter plugin supplies Android `VpnService` and iOS Packet Tunnel integration. Its native core artifacts must be built from the pinned `third_party/mbox` source. VPN lifecycle must be owned by the OS-native service/extension, not by a Flutter screen lifecycle.
 
 ## Subscription flow
 
@@ -31,8 +31,8 @@ The first HTTP adapter now accepts the proposed AEXVA Subscription API v1 JSON d
 ## Platform requirements
 
 - Flutter 3.50.3 Android and iOS host projects are now checked in. Android application ID and iOS bundle ID are both `com.aexva.client`.
-- Android VPN integration remains to be implemented: foreground service based on `VpnService`, system consent flow, protected service declaration, lifecycle recovery.
-- iOS VPN integration remains to be implemented: Packet Tunnel Provider extension, Network Extension entitlement, App Group/shared secure state as required, physical-device testing and Apple signing.
+- Android plugin integration is declared through the Flutter dependency, but the AEXVA `mbox` AAR has not yet been built or linked. Verify foreground service consent, lifecycle recovery, notification behavior, and reconnect on a physical device.
+- iOS Packet Tunnel extension target, App Group, Network Extension entitlement, local XCFramework wiring, physical-device testing, and Apple signing remain to be completed. The current host uses Swift Package Manager; the iOS build script installs the custom XCFramework in the plugin package location that its manifest checks first. `tool/setup_ios.sh` creates and links the Packet Tunnel extension on macOS.
 - Shared Flutter UI does not remove the need for native platform code or platform-specific release testing.
 
 ## Repository rules
@@ -43,4 +43,4 @@ The first HTTP adapter now accepts the proposed AEXVA Subscription API v1 JSON d
 
 ## Engine integration gate
 
-The mobile engine is intentionally not selected yet. `mbox` is the leading single-core candidate because it adds Mieru to the sing-box protocol ecosystem, but Android/iOS embedding and GPL-3.0 redistribution obligations remain unverified. Do not enable a fake connected state or implement a tunnel stub that captures traffic without forwarding it. The Connect action remains disabled until a real core and OS-native tunnel pass the device proof-of-concept matrix in [engine-decision.md](engine-decision.md).
+The selected core is the pinned `mbox` Mieru fork and the selected platform bridge is the `sing_box` Flutter plugin. The Dart adapter and source pin are in place, but native artifacts, the authenticated profile resolver, and device-level tunnel tests are not. Do not enable a fake connected state or implement a tunnel stub that captures traffic without forwarding it. The Connect action remains disabled until the real core and OS-native tunnel pass the proof-of-concept matrix in [engine-decision.md](engine-decision.md).

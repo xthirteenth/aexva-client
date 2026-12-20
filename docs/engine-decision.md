@@ -23,13 +23,13 @@ Upstream describes Mieru support as a reference implementation, does not guarant
 
 ## Native integration approach
 
-Use a maintained Flutter Android `VpnService` / iOS Packet Tunnel bridge only after verifying that its `libbox` API matches the pinned Mieru fork. The candidate `QUSAD-prod/sing_box` Flutter package exposes the required Android and iOS lifecycle and accepts locally built native core artifacts, but compatibility with the pinned `mbox` build must be established before it is added as a dependency.
+The app now vendors the GPL-3.0-or-later `QUSAD-prod/sing_box` Flutter plugin as a Git submodule at `third_party/flutter-sing-box`, pinned to the source revision matching package version `1.1.1`, as the Android `VpnService` / iOS Packet Tunnel bridge. A thin `SingBoxVpnEngine` adapter maps its lifecycle and traffic streams into the app domain. Its `libbox` API symbols have been compared with the pinned `mbox` binding source, but a native compile and device-level ABI test are still required before enabling connection UI.
 
-Build outputs must be generated from the pinned source; do not commit opaque AAR or XCFramework binaries as substitutes for corresponding source and build instructions. The build pipeline must record checksums and toolchain versions.
+Build outputs must be generated from the pinned source with `tool/build_mbox_android.sh` (Linux/Android SDK/JDK 17) or `tool/build_mbox_ios.sh` (macOS/Xcode); do not commit opaque AAR or XCFramework binaries as substitutes for corresponding source and build instructions. The build scripts install the Android AAR into the plugin’s ignored `android/libs/` directory and the iOS XCFramework into its ignored `ios/sing_box/Frameworks/` directory. The plugin’s Gradle resolver and Swift Package manifest both prefer these local artifacts, so the existing Swift Package Manager host can use the custom Mieru core without changing to CocoaPods. The build pipeline must record checksums and toolchain versions.
 
 ## AEXVA profile boundary
 
-The subscription currently exposes an opaque `engine_profile_id`, not protocol credentials or a complete native JSON configuration. The client must resolve that ID through an authenticated AEXVA profile endpoint, then translate the returned profile into the engine configuration. Do not place raw credentials in UI models, logs, analytics, or crash reports. The subscription bearer URL remains in secure storage and must never be logged.
+The subscription currently exposes an opaque `engine_profile_id`, not protocol credentials or a complete native JSON configuration. The client must resolve that ID through an authenticated AEXVA profile endpoint, then translate the returned profile into the engine configuration. `EngineProfileRepository` defines this boundary; its backend implementation is not yet available. Do not place raw credentials in UI models, logs, analytics, or crash reports. The subscription bearer URL remains in secure storage and must never be logged.
 
 The AEXVA backend remains a separate service. This client licensing decision does not by itself relicense the backend, billing, panel, database, or node-management services.
 
@@ -52,6 +52,6 @@ A proof is not complete merely because a parser accepts a profile. It must estab
 
 ## Build environment and release gate
 
-The current DEV server has no Flutter SDK, Android SDK/JDK, or Xcode. Android native build validation needs a suitable Linux build environment; iOS framework and app validation require macOS/Xcode. No connected state or enabled Connect button is allowed until device-level tunnel tests pass.
+The current DEV server has no Flutter SDK, Android SDK/JDK, or Xcode. Android native build validation needs a suitable Linux build environment; iOS framework and app validation require macOS/Xcode. On a Mac, run `tool/setup_ios.sh` after `tool/build_mbox_ios.sh` to generate the Packet Tunnel target, App Group entitlements, and Swift Package link. No connected state or enabled Connect button is allowed until device-level tunnel tests pass.
 
 Before distributing builds, provide the complete corresponding source, pinned submodule revisions, build scripts/toolchain inputs, GPL text, and third-party notices. Preserve the upstream `mbox` license notice, including its naming/association condition; AEXVA must not use the upstream project name as its own product name or imply endorsement.

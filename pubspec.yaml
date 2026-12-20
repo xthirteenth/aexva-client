@@ -13,6 +13,8 @@ dependencies:
   http: ^1.7.0
   flutter_secure_storage: ^11.2.0
   material_ui: ^1.14.0
+  sing_box:
+    path: third_party/flutter-sing-box
 
 dev_dependencies:
   flutter_test:
