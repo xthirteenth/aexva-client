@@ -16,7 +16,7 @@ The mobile client is an AEXVA-only client. It must reject generic third-party pr
 
 `AEXVA URL -> HTTPS fetch -> AEXVA response validation -> normalized model -> server selection -> engine config translation -> native VPN tunnel`
 
-The first development adapter may use a fixture/test document. Production subscription URL and response format are not defined yet; do not hardcode a Remnawave URL into the UI.
+The first HTTP adapter now accepts the proposed AEXVA Subscription API v1 JSON document. The API contract is documented in [subscription-api-contract.md](subscription-api-contract.md) and is still a proposal: the backend endpoint, token semantics, and final host/path must be implemented and agreed before production use. The Flutter UI does not parse Remnawave formats directly.
 
 ## Security requirements
 

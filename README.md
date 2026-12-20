@@ -4,7 +4,7 @@ A dedicated AEXVA VPN client for Android and iOS.
 
 ## Current status
 
-Early scaffold. The current commit contains the product/architecture baseline and a Flutter UI shell. It does **not** yet import live subscriptions or establish VPN tunnels.
+Early development build. The app now has a Flutter UI, an HTTPS AEXVA subscription fetch adapter, strict response validation, an AEXVA host allowlist, and server-list rendering. The subscription JSON contract is a proposal and must be implemented by the AEXVA backend before a real production subscription can be imported. VPN tunnels are not implemented yet.
 
 ## Product scope
 
@@ -16,11 +16,11 @@ Early scaffold. The current commit contains the product/architecture baseline an
 
 ## Development
 
-Requires Flutter SDK (Dart 3.7+). Android builds require Android SDK/NDK tooling. iOS builds and signing require macOS with Xcode and the Network Extension capability.
+Requires Flutter 3.50+ (Dart 3.7+). Android builds require Android SDK/NDK tooling. iOS builds and signing require macOS with Xcode and the Network Extension capability.
 
 ```bash
 flutter pub get
 flutter run
 ```
 
-See [architecture](docs/architecture.md) and [engine decision](docs/engine-decision.md).
+See [architecture](docs/architecture.md), [subscription API contract](docs/subscription-api-contract.md), and [engine decision](docs/engine-decision.md).
