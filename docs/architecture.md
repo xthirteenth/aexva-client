@@ -29,8 +29,9 @@ The first HTTP adapter now accepts the proposed AEXVA Subscription API v1 JSON d
 
 ## Platform requirements
 
-- Android: foreground VPN service based on `VpnService`, system consent flow, protected service declaration, lifecycle recovery.
-- iOS: Packet Tunnel Provider extension, Network Extension entitlement, App Group/shared secure state as required, physical-device testing and Apple signing.
+- Flutter 3.50.3 Android and iOS host projects are now checked in. Android application ID and iOS bundle ID are both `com.aexva.client`.
+- Android VPN integration remains to be implemented: foreground service based on `VpnService`, system consent flow, protected service declaration, lifecycle recovery.
+- iOS VPN integration remains to be implemented: Packet Tunnel Provider extension, Network Extension entitlement, App Group/shared secure state as required, physical-device testing and Apple signing.
 - Shared Flutter UI does not remove the need for native platform code or platform-specific release testing.
 
 ## Repository rules
