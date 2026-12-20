@@ -31,6 +31,12 @@ class FakeSubscriptionRepository implements SubscriptionRepository {
           countryCode: 'DE',
           engineProfileId: 'profile_de_1',
         ),
+        AexvaServer(
+          id: 'fi-1',
+          name: 'Finland 1',
+          countryCode: 'FI',
+          engineProfileId: 'profile_fi_1',
+        ),
       ],
     );
   }
@@ -63,12 +69,16 @@ void main() {
     await tester.tap(find.text('Добавить подписку'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Серверы · 1'), findsOneWidget);
+    expect(find.text('Серверы · 2'), findsOneWidget);
     expect(find.text('Germany 1'), findsOneWidget);
     expect(find.text('DE'), findsOneWidget);
     expect(find.textContaining('Срок подписки:'), findsOneWidget);
     expect(store.savedUrl, 'https://web.aexva.shop/subscription/test-token');
     expect(find.text('Удалить подписку с устройства'), findsOneWidget);
+
+    await tester.tap(find.text('Finland 1'));
+    await tester.pump();
+    expect(find.textContaining('Сервер: Finland 1.'), findsOneWidget);
   });
 
   testWidgets(

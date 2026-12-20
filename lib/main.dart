@@ -67,6 +67,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _subscriptionController = TextEditingController();
   AexvaSubscription? _subscription;
+  String? _selectedServerId;
   String? _errorMessage;
   bool _isImporting = false;
   bool _isRestoring = true;
@@ -91,7 +92,10 @@ class _HomeScreenState extends State<HomeScreen> {
         } else {
           final subscription = await widget.subscriptionRepository.fetch(uri);
           if (!mounted) return;
-          setState(() => _subscription = subscription);
+          setState(() {
+            _subscription = subscription;
+            _selectedServerId = subscription.servers.first.id;
+          });
         }
       }
     } catch (_) {
@@ -112,6 +116,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       setState(() {
         _subscription = null;
+        _selectedServerId = null;
         _hasSavedCredential = false;
         _subscriptionController.clear();
         _errorMessage = null;
@@ -156,7 +161,10 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final subscription = await widget.subscriptionRepository.fetch(uri);
       if (!mounted) return;
-      setState(() => _subscription = subscription);
+      setState(() {
+        _subscription = subscription;
+        _selectedServerId = subscription.servers.first.id;
+      });
       try {
         await widget.credentialStore.saveSubscriptionUrl(uri.toString());
         if (mounted) setState(() => _hasSavedCredential = true);
@@ -390,12 +398,21 @@ class _HomeScreenState extends State<HomeScreen> {
         ...subscription.servers.map(
           (server) => Card(
             child: ListTile(
+              selected: server.id == _selectedServerId,
+              onTap: () => setState(() => _selectedServerId = server.id),
               leading: CircleAvatar(
                 backgroundColor: colors.primaryContainer,
                 child: Text(server.countryCode),
               ),
               title: Text(server.name),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: Icon(
+                server.id == _selectedServerId
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                color: server.id == _selectedServerId
+                    ? colors.primary
+                    : colors.onSurfaceVariant,
+              ),
             ),
           ),
         ),
@@ -434,7 +451,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Text(
               subscription == null
                   ? 'Сначала добавь подписку'
-                  : 'VPN-движок подключим на следующем этапе',
+                  : 'Сервер: ${subscription.servers.firstWhere((server) => server.id == _selectedServerId).name}. Подключение станет доступно после проверки VPN-ядра.',
               style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
               textAlign: TextAlign.center,
             ),
