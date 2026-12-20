@@ -56,7 +56,7 @@ void main() {
     test('fetches and parses an AEXVA JSON subscription', () async {
       final client = MockClient((request) async {
         expect(request.url.host, 'web.aexva.shop');
-        expect(request.headers['accept'], 'application/json');
+        expect(request.headers['Accept'], 'application/json');
         return http.Response(
           jsonEncode(validDocument),
           200,
