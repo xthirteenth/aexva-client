@@ -1,0 +1,4 @@
+[submodule "third_party/mbox"]
+	path = third_party/mbox
+	url = https://github.com/enfein/mbox.git
+	branch = mieru

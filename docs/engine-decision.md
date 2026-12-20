@@ -1,6 +1,6 @@
-# VPN engine decision — open
+# VPN engine decision — mbox integration
 
-Do not lock the app to a core until Android and iOS proof-of-concepts are tested against the actual AEXVA protocol set and the distribution licence is accepted.
+The project has accepted GPL-3.0-or-later distribution for the mobile client. `mbox` is selected for the first native integration proof-of-concept. This is an implementation direction, not a claim that mobile VPN traffic is already working.
 
 ## Required AEXVA protocols
 
@@ -11,25 +11,29 @@ Do not lock the app to a core until Android and iOS proof-of-concepts are tested
 
 The client must use the existing AEXVA server-side configuration and entitlement mechanisms. Do not rewrite the current node agent, Mieru integration, NaiveProxy implementation, or command mechanism to fit a mobile engine.
 
-## Candidate findings
+## Selected engine: `enfein/mbox`
 
-### sing-box / `sing_box` Flutter package
+Source: https://github.com/enfein/mbox
 
-The community `sing_box` Flutter package provides a Dart API over the native sing-box `libbox` core, an Android `VpnService`, and an iOS Packet Tunnel integration. Its published setup guide describes the iOS extension target and native framework delivery. Upstream sing-box documents VLESS, Hysteria2, and NaiveProxy support, but does not document a Mieru outbound. The package and core are GPL-3.0-or-later, so distributing the app with this engine requires a GPL-compatible distribution plan and corresponding source-code compliance. This is a technically useful baseline, not a complete AEXVA engine by itself.
+Pinned as a Git submodule at `third_party/mbox`, revision `4a94ac692ebd54899b768ba744418851fb164092` on branch `mieru`.
 
-### `enfein/mbox`
+The repository exposes the `experimental/libbox` Go mobile-binding package and `cmd/internal/build_libbox` build target. Its build process can produce an Android AAR and Apple XCFramework from source. The mobile bridge still needs to be connected to the AEXVA app and verified against this exact revision.
 
-`mbox` is a sing-box fork that adds a Mieru outbound. Its README calls it a reference implementation, says not all sing-box features are guaranteed, and recommends maintaining a fork. It is the strongest single-core candidate for the required protocol mix, but the Android AAR and iOS XCFramework integration into this app has not been built or tested. It is GPL-3.0; the licensing gate is the same as above.
+Upstream describes Mieru support as a reference implementation, does not guarantee every sing-box feature, and recommends maintaining a fork. A known limitation is that UDP outbound cannot use a domain name as the server address. The protocol matrix therefore remains a test requirement, not an assumption.
 
-### `flutter_vless`
+## Native integration approach
 
-This package advertises native Android and iOS VPN tunnel support and VLESS/REALITY plus Hysteria2, under an MIT package licence. Its published protocol matrix does not list Mieru or NaiveProxy. It may be a partial-core alternative, but cannot currently satisfy the full AEXVA protocol matrix alone.
+Use a maintained Flutter Android `VpnService` / iOS Packet Tunnel bridge only after verifying that its `libbox` API matches the pinned Mieru fork. The candidate `QUSAD-prod/sing_box` Flutter package exposes the required Android and iOS lifecycle and accepts locally built native core artifacts, but compatibility with the pinned `mbox` build must be established before it is added as a dependency.
 
-### Karing
+Build outputs must be generated from the pinned source; do not commit opaque AAR or XCFramework binaries as substitutes for corresponding source and build instructions. The build pipeline must record checksums and toolchain versions.
 
-Karing's official FAQ lists VLESS, Hysteria2, NaiveProxy, and Mieru across supported platforms. Its source is GPL-3.0 with additional project-specific branding terms. It is evidence that the protocol combination can be shipped in a mobile client, but copying its engine integration or core would require a separate source, dependency, and licence audit. It is not selected as a dependency.
+## AEXVA profile boundary
 
-## Required proof-of-concept matrix
+The subscription currently exposes an opaque `engine_profile_id`, not protocol credentials or a complete native JSON configuration. The client must resolve that ID through an authenticated AEXVA profile endpoint, then translate the returned profile into the engine configuration. Do not place raw credentials in UI models, logs, analytics, or crash reports. The subscription bearer URL remains in secure storage and must never be logged.
+
+The AEXVA backend remains a separate service. This client licensing decision does not by itself relicense the backend, billing, panel, database, or node-management services.
+
+## Proof-of-concept matrix
 
 | Capability | Android | iOS |
 |---|---|---|
@@ -39,18 +43,15 @@ Karing's official FAQ lists VLESS, Hysteria2, NaiveProxy, and Mieru across suppo
 | Mieru | prove | prove |
 | System VPN lifecycle | prove | prove |
 | reconnect after network change | prove | prove |
+| DNS behavior and leak checks | prove | prove |
 | traffic counters | prove | prove |
 | app background / process recovery | prove | prove |
 | credential redaction in logs | prove | prove |
 
 A proof is not complete merely because a parser accepts a profile. It must establish a tunnel on a physical device, route traffic, confirm DNS behavior, test reconnect, and observe counters against a non-production AEXVA node.
 
-## Decision rule
+## Build environment and release gate
 
-Prefer one core on both platforms only if it supports all four protocols, has reliable mobile integration, and its redistribution terms are compatible with AEXVA's business model. Otherwise use the shared Flutter UI with platform-specific adapters while preserving one subscription/domain contract.
+The current DEV server has no Flutter SDK, Android SDK/JDK, or Xcode. Android native build validation needs a suitable Linux build environment; iOS framework and app validation require macOS/Xcode. No connected state or enabled Connect button is allowed until device-level tunnel tests pass.
 
-Do not enable the Connect button or show a connected state until a real tunnel is established and verified. The current `VpnEngine` interface is only an abstraction; it is not an implemented engine.
-
-## Current decision
-
-**No engine selected.** `mbox` is the leading technical candidate for a single-core POC, but its mobile integration and GPL obligations are unresolved. `sing_box` is the best integration reference for Android/iOS tunnel lifecycle, but upstream lacks Mieru. Before shipping any GPL core, AEXVA must decide whether the distributed client and corresponding source can be GPL-compatible. The final choice must be based on device tests, not documentation claims alone.
+Before distributing builds, provide the complete corresponding source, pinned submodule revisions, build scripts/toolchain inputs, GPL text, and third-party notices. Preserve the upstream `mbox` license notice, including its naming/association condition; AEXVA must not use the upstream project name as its own product name or imply endorsement.
