@@ -1,0 +1,40 @@
+# AEXVA Client architecture
+
+## Product boundary
+
+The mobile client is an AEXVA-only client. It must reject generic third-party profiles and accept only subscription credentials issued by AEXVA. The app must not call Remnawave administrative endpoints or make entitlement decisions locally.
+
+## Layers
+
+1. **Presentation (Flutter/Dart)** — subscription entry, server list, connection state, traffic counters, settings.
+2. **Subscription provider** — retrieves and validates the AEXVA subscription document. It is intentionally independent from the current Remnawave URL/format.
+3. **Domain model** — normalized `Subscription`, `Server`, `Entitlement`, and `ConnectionStatus` objects. No protocol-specific fields in widgets.
+4. **VPN engine adapter** — narrow API for `prepare`, `connect(serverId)`, `disconnect`, status, traffic, and logs.
+5. **Platform host** — Android `VpnService`; iOS `NetworkExtension` Packet Tunnel extension. VPN lifecycle must be owned by the OS-native service/extension, not by a Flutter screen lifecycle.
+
+## Subscription flow
+
+`AEXVA URL -> HTTPS fetch -> AEXVA response validation -> normalized model -> server selection -> engine config translation -> native VPN tunnel`
+
+The first development adapter may use a fixture/test document. Production subscription URL and response format are not defined yet; do not hardcode a Remnawave URL into the UI.
+
+## Security requirements
+
+- Subscription token is a bearer secret. Never write it, full URL, or raw engine configuration to logs or analytics.
+- Store subscription credentials in platform secure storage (Android Keystore-backed storage / iOS Keychain) once persistence is implemented.
+- Validate TLS and the AEXVA subscription host allowlist before release.
+- Do not embed Remnawave admin credentials or API tokens in the app.
+- Revoke/expiry/traffic limits remain authoritative on the server.
+- Keep generated engine configuration in memory where possible; redact credentials from diagnostics.
+
+## Platform requirements
+
+- Android: foreground VPN service based on `VpnService`, system consent flow, protected service declaration, lifecycle recovery.
+- iOS: Packet Tunnel Provider extension, Network Extension entitlement, App Group/shared secure state as required, physical-device testing and Apple signing.
+- Shared Flutter UI does not remove the need for native platform code or platform-specific release testing.
+
+## Repository rules
+
+- Work on this DEV project and feature branches only.
+- Do not deploy to production or modify production panel/nodes.
+- Do not rewrite the existing AEXVA engine or change the current NaiveProxy/command mechanism as part of this client project.
