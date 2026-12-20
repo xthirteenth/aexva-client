@@ -8,6 +8,41 @@ class AexvaSubscription {
   final String id;
   final DateTime expiresAt;
   final List<AexvaServer> servers;
+
+  factory AexvaSubscription.fromJson(Map<String, dynamic> json) {
+    if (json['schema_version'] != 1) {
+      throw const FormatException('Unsupported AEXVA subscription version.');
+    }
+
+    final id = json['subscription_id'];
+    final expiry = json['expires_at'];
+    final rawServers = json['servers'];
+    if (id is! String ||
+        id.isEmpty ||
+        expiry is! String ||
+        rawServers is! List ||
+        rawServers.isEmpty) {
+      throw const FormatException('Invalid AEXVA subscription document.');
+    }
+
+    final expiresAt = DateTime.tryParse(expiry);
+    if (expiresAt == null) {
+      throw const FormatException('Invalid subscription expiry.');
+    }
+
+    return AexvaSubscription(
+      id: id,
+      expiresAt: expiresAt.toUtc(),
+      servers: rawServers
+          .map((entry) {
+            if (entry is! Map<String, dynamic>) {
+              throw const FormatException('Invalid server entry.');
+            }
+            return AexvaServer.fromJson(entry);
+          })
+          .toList(growable: false),
+    );
+  }
 }
 
 class AexvaServer {
@@ -25,4 +60,27 @@ class AexvaServer {
   /// Opaque identifier resolved by the selected native VPN engine adapter.
   /// Widgets must never receive raw credentials or protocol configuration.
   final String engineProfileId;
+
+  factory AexvaServer.fromJson(Map<String, dynamic> json) {
+    final id = json['id'];
+    final name = json['name'];
+    final countryCode = json['country_code'];
+    final profileId = json['engine_profile_id'];
+    if (id is! String ||
+        id.isEmpty ||
+        name is! String ||
+        name.isEmpty ||
+        countryCode is! String ||
+        !RegExp(r'^[A-Za-z]{2}$').hasMatch(countryCode) ||
+        profileId is! String ||
+        profileId.isEmpty) {
+      throw const FormatException('Invalid AEXVA server entry.');
+    }
+    return AexvaServer(
+      id: id,
+      name: name,
+      countryCode: countryCode.toUpperCase(),
+      engineProfileId: profileId,
+    );
+  }
 }

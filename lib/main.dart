@@ -1,11 +1,18 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'core/subscription/http_subscription_repository.dart';
+import 'core/subscription/subscription_repository.dart';
+import 'domain/subscription.dart';
 
 void main() {
   runApp(const AexvaApp());
 }
 
 class AexvaApp extends StatelessWidget {
-  const AexvaApp({super.key});
+  const AexvaApp({super.key, this.subscriptionRepository});
+
+  final SubscriptionRepository? subscriptionRepository;
 
   @override
   Widget build(BuildContext context) {
@@ -27,13 +34,18 @@ class AexvaApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const HomeScreen(),
+      home: HomeScreen(
+        subscriptionRepository:
+            subscriptionRepository ?? HttpSubscriptionRepository(),
+      ),
     );
   }
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, required this.subscriptionRepository});
+
+  final SubscriptionRepository subscriptionRepository;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -41,7 +53,9 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _subscriptionController = TextEditingController();
-  String? _subscriptionUrl;
+  AexvaSubscription? _subscription;
+  String? _errorMessage;
+  bool _isImporting = false;
 
   @override
   void dispose() {
@@ -49,32 +63,48 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  void _importSubscription() {
+  Future<void> _importSubscription() async {
     final value = _subscriptionController.text.trim();
     final uri = Uri.tryParse(value);
-    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Укажи корректную HTTPS-ссылку подписки.'),
-        ),
-      );
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasFragment) {
+      setState(() {
+        _errorMessage = 'Укажи корректную HTTPS-ссылку подписки AEXVA.';
+      });
       return;
     }
 
-    setState(() => _subscriptionUrl = value);
+    setState(() {
+      _isImporting = true;
+      _errorMessage = null;
+    });
     FocusScope.of(context).unfocus();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Ссылка сохранена в прототипе. Проверка подписки ещё не подключена.',
-        ),
-      ),
-    );
+
+    try {
+      final subscription = await widget.subscriptionRepository.fetch(uri);
+      if (!mounted) return;
+      setState(() => _subscription = subscription);
+    } on SubscriptionFetchException catch (error) {
+      if (!mounted) return;
+      setState(() => _errorMessage = error.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Не удалось загрузить подписку. Попробуй ещё раз.';
+      });
+    } finally {
+      if (mounted) setState(() => _isImporting = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final subscription = _subscription;
+
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -83,37 +113,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(22, 24, 22, 32),
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF9B78FF), Color(0xFF5B35C9)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      child: const Icon(
-                        Icons.bolt_rounded,
-                        color: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    const Text(
-                      'AEXVA',
-                      style: TextStyle(
-                        fontSize: 23,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.4,
-                      ),
-                    ),
-                    const Spacer(),
-                    Icon(Icons.shield_outlined, color: colors.primary),
-                  ],
-                ),
+                _buildHeader(colors),
                 const SizedBox(height: 42),
                 const Text(
                   'Твой интернет.\nТвои правила.',
@@ -132,128 +132,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 30),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Подписка',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 7),
-                        Text(
-                          'Вставь персональную ссылку AEXVA',
-                          style: TextStyle(
-                            color: colors.onSurfaceVariant,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        TextField(
-                          controller: _subscriptionController,
-                          keyboardType: TextInputType.url,
-                          autocorrect: false,
-                          decoration: InputDecoration(
-                            hintText: 'https://…',
-                            prefixIcon: const Icon(Icons.link_rounded),
-                            filled: true,
-                            fillColor: const Color(0xFF11111A),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide.none,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
-                            onPressed: _importSubscription,
-                            icon: const Icon(Icons.add_link_rounded),
-                            label: const Text('Добавить подписку'),
-                          ),
-                        ),
-                        if (_subscriptionUrl != null) ...[
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.check_circle,
-                                color: Color(0xFF4CCB8A),
-                                size: 18,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Ссылка добавлена в прототип',
-                                  style: TextStyle(
-                                    color: colors.onSurfaceVariant,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
+                _buildSubscriptionCard(colors, subscription),
+                if (subscription != null) ...[
+                  const SizedBox(height: 18),
+                  _buildServerList(colors, subscription),
+                ],
                 const SizedBox(height: 18),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      children: [
-                        Container(
-                          width: 104,
-                          height: 104,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: colors.outlineVariant,
-                              width: 2,
-                            ),
-                          ),
-                          child: Icon(
-                            Icons.power_settings_new_rounded,
-                            size: 43,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        const Text(
-                          'Не подключено',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          'Сначала добавь подписку',
-                          style: TextStyle(
-                            color: colors.onSurfaceVariant,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(
-                            onPressed: null,
-                            child: const Text('Подключиться'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                _buildConnectionCard(colors, subscription),
                 const SizedBox(height: 18),
                 Center(
                   child: Text(
@@ -271,4 +156,195 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  Widget _buildHeader(ColorScheme colors) {
+    return Row(
+      children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF9B78FF), Color(0xFF5B35C9)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: const Icon(Icons.bolt_rounded, color: Colors.white),
+        ),
+        const SizedBox(width: 12),
+        const Text(
+          'AEXVA',
+          style: TextStyle(
+            fontSize: 23,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.4,
+          ),
+        ),
+        const Spacer(),
+        Icon(Icons.shield_outlined, color: colors.primary),
+      ],
+    );
+  }
+
+  Widget _buildSubscriptionCard(
+    ColorScheme colors,
+    AexvaSubscription? subscription,
+  ) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Подписка',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              'Вставь персональную ссылку AEXVA',
+              style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _subscriptionController,
+              keyboardType: TextInputType.url,
+              autocorrect: false,
+              enabled: !_isImporting,
+              decoration: InputDecoration(
+                hintText: 'https://…',
+                prefixIcon: const Icon(Icons.link_rounded),
+                filled: true,
+                fillColor: const Color(0xFF11111A),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _isImporting ? null : _importSubscription,
+                icon: _isImporting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.add_link_rounded),
+                label: Text(_isImporting ? 'Загрузка…' : 'Добавить подписку'),
+              ),
+            ),
+            if (_errorMessage != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _errorMessage!,
+                style: const TextStyle(color: Color(0xFFFF8585), fontSize: 12),
+              ),
+            ],
+            if (subscription != null) ...[
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.check_circle,
+                    color: Color(0xFF4CCB8A),
+                    size: 18,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Срок подписки: ${_formatDate(subscription.expiresAt)}',
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildServerList(ColorScheme colors, AexvaSubscription subscription) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Серверы · ${subscription.servers.length}',
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 8),
+        ...subscription.servers.map(
+          (server) => Card(
+            child: ListTile(
+              leading: CircleAvatar(
+                backgroundColor: colors.primaryContainer,
+                child: Text(server.countryCode),
+              ),
+              title: Text(server.name),
+              trailing: const Icon(Icons.chevron_right_rounded),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildConnectionCard(
+    ColorScheme colors,
+    AexvaSubscription? subscription,
+  ) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            Container(
+              width: 104,
+              height: 104,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: colors.outlineVariant, width: 2),
+              ),
+              child: Icon(
+                Icons.power_settings_new_rounded,
+                size: 43,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              'Не подключено',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              subscription == null
+                  ? 'Сначала добавь подписку'
+                  : 'VPN-движок подключим на следующем этапе',
+              style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 18),
+            const SizedBox(
+              width: double.infinity,
+              child: FilledButton(onPressed: null, child: Text('Подключиться')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _formatDate(DateTime date) =>
+      '${date.day.toString().padLeft(2, '0')}.${date.month.toString().padLeft(2, '0')}.${date.year}';
 }
