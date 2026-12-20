@@ -1,15 +1,33 @@
 # VPN engine decision — open
 
-Do not lock the app to a core until Android and iOS proof-of-concepts are tested against the actual AEXVA protocol set.
+Do not lock the app to a core until Android and iOS proof-of-concepts are tested against the actual AEXVA protocol set and the distribution licence is accepted.
 
-## Candidate findings (initial research)
+## Required AEXVA protocols
 
-- sing-box has mature Android/Apple platform integration and documents VLESS, Hysteria2, and NaiveProxy outbounds. Its current official outbound reference does not list Mieru, so it cannot be assumed to cover the full AEXVA protocol set by itself.
-- The official Mieru project documents its standalone client for Windows, macOS, and Linux. For mobile it lists third-party clients (Android: ClashMetaForAndroid, Karing, ClashMi and others; iOS: Karing, ClashMi, Shadowrocket). This proves protocol availability in existing mobile apps, not that the standalone Mieru client can be embedded unchanged.
-- The current AEXVA backend emits Mihomo-native Mieru entries. Mihomo is therefore a candidate for Android, but upstream iOS embedding must be proven rather than assumed.
-- The `enfein/mbox` fork of sing-box explicitly implements a Mieru outbound and provides Android release binaries. Its maintainers call it a reference implementation, warn that not all sing-box features are guaranteed, and recommend maintaining a fork. iOS/Packet Tunnel embedding still needs a build and device proof.
-- Upstream sing-box documents VLESS, Hysteria2, and NaiveProxy; Mieru is an addition in the mbox fork, not upstream sing-box.
-- Both Mieru and mbox are GPL-3.0 projects. Before embedding or distributing them inside AEXVA Client, review source-distribution, relinking, signing, and App Store obligations. Do not assume the client can remain closed-source.
+- VLESS / REALITY
+- Hysteria2
+- NaiveProxy
+- Mieru
+
+The client must use the existing AEXVA server-side configuration and entitlement mechanisms. Do not rewrite the current node agent, Mieru integration, NaiveProxy implementation, or command mechanism to fit a mobile engine.
+
+## Candidate findings
+
+### sing-box / `sing_box` Flutter package
+
+The community `sing_box` Flutter package provides a Dart API over the native sing-box `libbox` core, an Android `VpnService`, and an iOS Packet Tunnel integration. Its published setup guide describes the iOS extension target and native framework delivery. Upstream sing-box documents VLESS, Hysteria2, and NaiveProxy support, but does not document a Mieru outbound. The package and core are GPL-3.0-or-later, so distributing the app with this engine requires a GPL-compatible distribution plan and corresponding source-code compliance. This is a technically useful baseline, not a complete AEXVA engine by itself.
+
+### `enfein/mbox`
+
+`mbox` is a sing-box fork that adds a Mieru outbound. Its README calls it a reference implementation, says not all sing-box features are guaranteed, and recommends maintaining a fork. It is the strongest single-core candidate for the required protocol mix, but the Android AAR and iOS XCFramework integration into this app has not been built or tested. It is GPL-3.0; the licensing gate is the same as above.
+
+### `flutter_vless`
+
+This package advertises native Android and iOS VPN tunnel support and VLESS/REALITY plus Hysteria2, under an MIT package licence. Its published protocol matrix does not list Mieru or NaiveProxy. It may be a partial-core alternative, but cannot currently satisfy the full AEXVA protocol matrix alone.
+
+### Karing
+
+Karing's official FAQ lists VLESS, Hysteria2, NaiveProxy, and Mieru across supported platforms. Its source is GPL-3.0 with additional project-specific branding terms. It is evidence that the protocol combination can be shipped in a mobile client, but copying its engine integration or core would require a separate source, dependency, and licence audit. It is not selected as a dependency.
 
 ## Required proof-of-concept matrix
 
@@ -22,13 +40,17 @@ Do not lock the app to a core until Android and iOS proof-of-concepts are tested
 | System VPN lifecycle | prove | prove |
 | reconnect after network change | prove | prove |
 | traffic counters | prove | prove |
+| app background / process recovery | prove | prove |
+| credential redaction in logs | prove | prove |
+
+A proof is not complete merely because a parser accepts a profile. It must establish a tunnel on a physical device, route traffic, confirm DNS behavior, test reconnect, and observe counters against a non-production AEXVA node.
 
 ## Decision rule
 
-Prefer one core on both platforms only if it supports all required protocols and can be legally and reliably embedded in both app targets. Otherwise use a common Flutter UI with platform-specific engine adapters, while keeping the subscription/domain contract identical.
+Prefer one core on both platforms only if it supports all four protocols, has reliable mobile integration, and its redistribution terms are compatible with AEXVA's business model. Otherwise use the shared Flutter UI with platform-specific adapters while preserving one subscription/domain contract.
 
-Before shipping, review upstream licenses and redistribution obligations for every embedded core and native dependency.
+Do not enable the Connect button or show a connected state until a real tunnel is established and verified. The current `VpnEngine` interface is only an abstraction; it is not an implemented engine.
 
-## Leading candidate
+## Current decision
 
-`enfein/mbox` is the first engine candidate to test because it combines the sing-box protocol ecosystem with a documented Mieru outbound. It is not selected yet: verify the exact AEXVA configuration fields (VLESS/REALITY, Hysteria2, NaiveProxy, Mieru), Android AAR integration, iOS XCFramework/Packet Tunnel build, lifecycle behavior, performance, and license obligations before committing to it.
+**No engine selected.** `mbox` is the leading technical candidate for a single-core POC, but its mobile integration and GPL obligations are unresolved. `sing_box` is the best integration reference for Android/iOS tunnel lifecycle, but upstream lacks Mieru. Before shipping any GPL core, AEXVA must decide whether the distributed client and corresponding source can be GPL-compatible. The final choice must be based on device tests, not documentation claims alone.

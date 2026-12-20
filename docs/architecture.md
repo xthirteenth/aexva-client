@@ -40,3 +40,7 @@ The first HTTP adapter now accepts the proposed AEXVA Subscription API v1 JSON d
 - Work on this DEV project and feature branches only.
 - Do not deploy to production or modify production panel/nodes.
 - Do not rewrite the existing AEXVA engine or change the current NaiveProxy/command mechanism as part of this client project.
+
+## Engine integration gate
+
+The mobile engine is intentionally not selected yet. `mbox` is the leading single-core candidate because it adds Mieru to the sing-box protocol ecosystem, but Android/iOS embedding and GPL-3.0 redistribution obligations remain unverified. Do not enable a fake connected state or implement a tunnel stub that captures traffic without forwarding it. The Connect action remains disabled until a real core and OS-native tunnel pass the device proof-of-concept matrix in [engine-decision.md](engine-decision.md).
