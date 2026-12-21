@@ -55,3 +55,5 @@ The profile endpoint is intentionally separate from the subscription summary:
 raw protocol credentials are not included in the server list or persisted in
 secure storage. The bearer subscription token remains in the URL path and must
 not be logged by proxies, analytics, or application diagnostics.
+
+The externally issued subscription is an AEXVA v1 URI, not an HTTPS link. The app decodes and securely stores the validated internal HTTPS endpoint. Both the public URI and decoded endpoint are bearer credentials. Do not log either. Android and iOS register the custom scheme; a deep link opens the import form for explicit confirmation.

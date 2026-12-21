@@ -4,7 +4,7 @@
 
 ## Transport
 
-- The app performs `GET` against the user's AEXVA subscription URL.
+- The user receives `aexva://import/v1/<base64url(HTTPS endpoint)>`. The app imports this link only after confirmation, decodes its internal HTTPS endpoint, validates the host, securely stores that endpoint, and performs `GET` with the AEXVA header. Existing securely stored HTTPS credentials may be restored but direct HTTPS imports are no longer accepted.
 - HTTPS only; certificate validation is provided by the platform HTTP stack.
 - Allowed hosts are `aexva.online`, `*.aexva.online`, `aexva.shop`, and `*.aexva.shop`.
 - Redirects are rejected so a bearer subscription URL is never forwarded to another host.

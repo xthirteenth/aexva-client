@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import '../../domain/subscription.dart';
 import '../subscription/subscription_credential_store.dart';
+import '../subscription/aexva_subscription_link.dart';
 import 'engine_profile_repository.dart';
 
 /// Loads a short-lived sing-box profile using the bearer subscription URL.
@@ -30,7 +31,7 @@ class HttpEngineProfileRepository implements EngineProfileRepository {
     }
 
     final subscriptionUri = Uri.tryParse(savedUrl);
-    if (subscriptionUri == null || !_isAllowedAexvaUri(subscriptionUri)) {
+    if (subscriptionUri == null || !isAllowedAexvaEndpoint(subscriptionUri)) {
       throw const EngineProfileException(
         'Сохранённая ссылка подписки недействительна. Добавь её заново.',
       );
@@ -114,19 +115,6 @@ class HttpEngineProfileRepository implements EngineProfileRepository {
         'VPN-профиль повреждён или имеет неподдерживаемую версию.',
       );
     }
-  }
-
-  bool _isAllowedAexvaUri(Uri uri) {
-    final host = uri.host.toLowerCase();
-    final allowedHost =
-        host == 'aexva.online' ||
-        host.endsWith('.aexva.online') ||
-        host == 'aexva.shop' ||
-        host.endsWith('.aexva.shop');
-    return uri.scheme == 'https' &&
-        allowedHost &&
-        uri.userInfo.isEmpty &&
-        !uri.hasFragment;
   }
 }
 

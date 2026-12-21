@@ -10,6 +10,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  app_links: 7.2.2
   http: ^1.7.0
   flutter_secure_storage: ^11.2.0
   material_ui: ^1.14.0

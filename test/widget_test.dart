@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:aexva_client/core/subscription/subscription_credential_store.dart';
 import 'package:aexva_client/core/subscription/subscription_repository.dart';
@@ -75,6 +76,9 @@ class FakeSubscriptionRepository implements SubscriptionRepository {
   }
 }
 
+String aexvaLink(String endpoint) =>
+    'aexva://import/v1/${base64Url.encode(utf8.encode(endpoint)).replaceAll('=', '')}';
+
 void main() {
   testWidgets('shows the AEXVA subscription-first home screen', (tester) async {
     await tester.pumpWidget(
@@ -103,7 +107,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byType(TextField),
-      'https://web.aexva.shop/subscription/test-token',
+      aexvaLink('https://web.aexva.shop/subscription/test-token'),
     );
     await tester.tap(find.text('Добавить подписку'));
     await tester.pumpAndSettle();
@@ -120,6 +124,32 @@ void main() {
     expect(find.textContaining('Сервер: Finland 1.'), findsOneWidget);
   });
 
+  testWidgets(
+    'deep link prepares import without automatic credential replacement',
+    (tester) async {
+      final store = FakeCredentialStore();
+      final incoming = StreamController<Uri>.broadcast();
+      addTearDown(incoming.close);
+      await tester.pumpWidget(
+        AexvaApp(
+          subscriptionRepository: FakeSubscriptionRepository(),
+          credentialStore: store,
+          vpnEngine: FakeVpnEngine(),
+          incomingLinks: incoming.stream,
+        ),
+      );
+      await tester.pumpAndSettle();
+      incoming.add(
+        Uri.parse(aexvaLink('https://web.aexva.shop/subscription/test-token')),
+      );
+      await tester.pumpAndSettle();
+      expect(store.savedUrl, isNull);
+      await tester.tap(find.text('Добавить подписку'));
+      await tester.pumpAndSettle();
+      expect(store.savedUrl, 'https://web.aexva.shop/subscription/test-token');
+    },
+  );
+
   testWidgets('connects and disconnects through the VPN engine', (
     tester,
   ) async {
@@ -135,7 +165,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byType(TextField),
-      'https://web.aexva.shop/subscription/test-token',
+      aexvaLink('https://web.aexva.shop/subscription/test-token'),
     );
     await tester.tap(find.text('Добавить подписку'));
     await tester.pumpAndSettle();

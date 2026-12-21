@@ -1,8 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+import 'package:app_links/app_links.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/subscription/aexva_subscription_link.dart';
 import 'core/subscription/http_subscription_repository.dart';
 import 'core/subscription/subscription_credential_store.dart';
 import 'core/subscription/subscription_repository.dart';
@@ -13,7 +14,7 @@ import 'domain/subscription.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const AexvaApp());
+  runApp(AexvaApp(incomingLinks: AppLinks().uriLinkStream));
 }
 
 class AexvaApp extends StatelessWidget {
@@ -22,11 +23,13 @@ class AexvaApp extends StatelessWidget {
     this.subscriptionRepository,
     this.credentialStore,
     this.vpnEngine,
+    this.incomingLinks,
   });
 
   final SubscriptionRepository? subscriptionRepository;
   final SubscriptionCredentialStore? credentialStore;
   final VpnEngine? vpnEngine;
+  final Stream<Uri>? incomingLinks;
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +65,7 @@ class AexvaApp extends StatelessWidget {
             subscriptionRepository ?? HttpSubscriptionRepository(),
         credentialStore: store,
         vpnEngine: engine,
+        incomingLinks: incomingLinks,
       ),
     );
   }
@@ -73,11 +77,13 @@ class HomeScreen extends StatefulWidget {
     required this.subscriptionRepository,
     required this.credentialStore,
     required this.vpnEngine,
+    this.incomingLinks,
   });
 
   final SubscriptionRepository subscriptionRepository;
   final SubscriptionCredentialStore credentialStore;
   final VpnEngine vpnEngine;
+  final Stream<Uri>? incomingLinks;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -87,6 +93,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final _subscriptionController = TextEditingController();
   StreamSubscription<VpnConnectionState>? _connectionSubscription;
   StreamSubscription<VpnTrafficStats>? _trafficSubscription;
+  StreamSubscription<Uri>? _incomingLinkSubscription;
 
   AexvaSubscription? _subscription;
   String? _selectedServerId;
@@ -119,8 +126,24 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _incomingLinkSubscription = widget.incomingLinks?.listen(
+      _handleIncomingLink,
+      onError: (Object _) {},
+    );
     _restoreSubscription();
     _prepareVpnEngine();
+  }
+
+  void _handleIncomingLink(Uri link) {
+    if (!mounted || link.scheme != 'aexva') return;
+    if (parseAexvaSubscriptionLink(link.toString()) == null) {
+      setState(() => _errorMessage = 'Некорректная ссылка подписки AEXVA.');
+      return;
+    }
+    // A deep link opens the import form; it never replaces a subscription
+    // or starts a VPN connection without the user's confirmation.
+    _subscriptionController.text = link.toString();
+    setState(() => _errorMessage = null);
   }
 
   Future<void> _prepareVpnEngine() async {
@@ -186,11 +209,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (savedUrl != null) {
         if (mounted) setState(() => _hasSavedCredential = true);
         final uri = Uri.tryParse(savedUrl);
-        if (uri == null ||
-            uri.scheme != 'https' ||
-            uri.host.isEmpty ||
-            uri.userInfo.isNotEmpty ||
-            uri.hasFragment) {
+        if (uri == null || !isAllowedAexvaEndpoint(uri)) {
           await widget.credentialStore.deleteSubscriptionUrl();
           if (mounted) setState(() => _hasSavedCredential = false);
         } else {
@@ -244,6 +263,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _incomingLinkSubscription?.cancel();
     _subscriptionController.dispose();
     _connectionSubscription?.cancel();
     _trafficSubscription?.cancel();
@@ -252,14 +272,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _importSubscription() async {
     final value = _subscriptionController.text.trim();
-    final uri = Uri.tryParse(value);
-    if (uri == null ||
-        uri.scheme != 'https' ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty ||
-        uri.hasFragment) {
+    final uri = parseAexvaSubscriptionLink(value);
+    if (uri == null) {
       setState(() {
-        _errorMessage = 'Укажи корректную HTTPS-ссылку подписки AEXVA.';
+        _errorMessage = 'Укажи корректную ссылку aexva://';
       });
       return;
     }
@@ -278,6 +294,9 @@ class _HomeScreenState extends State<HomeScreen> {
         _subscription = subscription;
         _selectedServerId = subscription.servers.first.id;
         _hasSavedCredential = true;
+        if (_subscriptionController.text.trim() == value) {
+          _subscriptionController.clear();
+        }
       });
     } on SubscriptionFetchException catch (error) {
       if (!mounted) return;
@@ -448,7 +467,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   !_vpnActive &&
                   !_isVpnActionInProgress,
               decoration: InputDecoration(
-                hintText: 'https://…',
+                hintText: 'aexva://import/v1/…',
                 prefixIcon: const Icon(Icons.link_rounded),
                 filled: true,
                 fillColor: const Color(0xFF11111A),

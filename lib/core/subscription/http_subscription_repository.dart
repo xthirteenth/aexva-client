@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import '../../domain/subscription.dart';
 import 'subscription_repository.dart';
+import 'aexva_subscription_link.dart';
 
 class HttpSubscriptionRepository implements SubscriptionRepository {
   HttpSubscriptionRepository({http.Client? client})
@@ -67,18 +68,9 @@ class HttpSubscriptionRepository implements SubscriptionRepository {
   }
 
   void _validateUri(Uri uri) {
-    final host = uri.host.toLowerCase();
-    final isAexvaHost =
-        host == 'aexva.online' ||
-        host.endsWith('.aexva.online') ||
-        host == 'aexva.shop' ||
-        host.endsWith('.aexva.shop');
-    if (uri.scheme != 'https' ||
-        !isAexvaHost ||
-        uri.userInfo.isNotEmpty ||
-        uri.hasFragment) {
+    if (!isAllowedAexvaEndpoint(uri)) {
       throw const SubscriptionFetchException(
-        'Нужна корректная HTTPS-ссылка подписки AEXVA.',
+        'Недействительный адрес API подписки AEXVA.',
       );
     }
   }
