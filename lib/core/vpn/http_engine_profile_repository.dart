@@ -49,7 +49,9 @@ class HttpEngineProfileRepository implements EngineProfileRepository {
 
     final request = http.Request('GET', profileUri)
       ..followRedirects = false
-      ..headers['Accept'] = 'application/json';
+      ..headers['Accept'] = 'application/json'
+      ..headers['X-AEXVA-Client'] = '1'
+      ..headers['User-Agent'] = 'AEXVA/0.1';
 
     final response = await _client
         .send(request)

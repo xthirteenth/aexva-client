@@ -1,6 +1,6 @@
 # AEXVA subscription API contract (proposed v1)
 
-**Status: proposal for the client/backend integration.** This is not a claim that the current Remnawave subscription endpoint already returns this document. The backend endpoint and deployment URL must be agreed and implemented before production subscriptions can be imported.
+**Status: implemented in AEXVA integration branches; deployment and end-to-end validation pending.** The mobile format is selected with `X-AEXVA-Client: 1` and `User-Agent: AEXVA/0.1`; ordinary Remnawave clients retain existing responses. The public subscription proxy must forward these headers and the profile path.
 
 ## Transport
 

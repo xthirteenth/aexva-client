@@ -1,6 +1,6 @@
 # AEXVA mobile VPN profile API (v1)
 
-**Status: required backend contract; not yet implemented by the current backend.**
+**Status: implemented in the integration branch; deployment and end-to-end validation pending.** The client requests `X-AEXVA-Client: 1` and `User-Agent: AEXVA/0.1`. Initial profiles expose Mieru only; HWID access rules continue to apply.
 
 The mobile client imports the subscription document at GET /:subscriptionToken.
 Each returned server contains an opaque engine_profile_id. Immediately before
