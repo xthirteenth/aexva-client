@@ -51,6 +51,7 @@ class AexvaServer {
     required this.name,
     required this.countryCode,
     required this.engineProfileId,
+    this.entryCountryCode,
   });
 
   final String id;
@@ -60,12 +61,14 @@ class AexvaServer {
   /// Opaque identifier resolved by the selected native VPN engine adapter.
   /// Widgets must never receive raw credentials or protocol configuration.
   final String engineProfileId;
+  final String? entryCountryCode;
 
   factory AexvaServer.fromJson(Map<String, dynamic> json) {
     final id = json['id'];
     final name = json['name'];
     final countryCode = json['country_code'];
     final profileId = json['engine_profile_id'];
+    final entryCountry = json['entry_country_code'];
     if (id is! String ||
         id.isEmpty ||
         name is! String ||
@@ -73,7 +76,10 @@ class AexvaServer {
         countryCode is! String ||
         !RegExp(r'^[A-Za-z]{2}$').hasMatch(countryCode) ||
         profileId is! String ||
-        profileId.isEmpty) {
+        profileId.isEmpty ||
+        (entryCountry != null &&
+            (entryCountry is! String ||
+                !RegExp(r'^[A-Za-z]{2}$').hasMatch(entryCountry)))) {
       throw const FormatException('Invalid AEXVA server entry.');
     }
     return AexvaServer(
@@ -81,6 +87,7 @@ class AexvaServer {
       name: name,
       countryCode: countryCode.toUpperCase(),
       engineProfileId: profileId,
+      entryCountryCode: (entryCountry as String?)?.toUpperCase(),
     );
   }
 }

@@ -180,8 +180,7 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         _isEngineReady = false;
         _vpnState = VpnConnectionState.failed;
-        _engineError =
-            'VPN-движок пока не готов. Проверь сборку приложения и нативного ядра.';
+        _engineError = 'VPN-движок пока не готов. Проверь сборку приложения и нативного ядра.';
       });
     } finally {
       if (mounted) setState(() => _isPreparingEngine = false);
@@ -224,8 +223,7 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          _errorMessage =
-              'Не удалось восстановить подписку. Проверь подключение к интернету.';
+          _errorMessage = 'Не удалось восстановить подписку. Проверь подключение к интернету.';
         });
       }
     } finally {
@@ -340,8 +338,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) {
         setState(() {
           _vpnState = VpnConnectionState.failed;
-          _engineError =
-              'Не удалось подключиться. Проверь доступность сервера и конфигурацию.';
+          _engineError = 'Не удалось подключиться. Проверь доступность сервера и конфигурацию.';
         });
       }
     } finally {
@@ -578,6 +575,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Text(server.countryCode),
               ),
               title: Text(server.name),
+              subtitle: Text(
+                server.entryCountryCode == null
+                    ? 'Прямое подключение'
+                    : 'Каскад: ${server.entryCountryCode} → ${server.countryCode}',
+              ),
               trailing: Icon(
                 server.id == _selectedServerId
                     ? Icons.radio_button_checked_rounded

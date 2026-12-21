@@ -31,6 +31,25 @@ void main() {
       expect(subscription.servers.single.engineProfileId, 'profile_de_1');
     });
 
+    test('parses distinct direct and cascade server entries', () {
+      final subscription = AexvaSubscription.fromJson({
+        ...validDocument,
+        'servers': [
+          ...validDocument['servers'] as List,
+          {
+            'id': 'de-1-cascade',
+            'name': 'Germany 1',
+            'country_code': 'DE',
+            'entry_country_code': 'ru',
+            'engine_profile_id': 'de-1-cascade',
+          },
+        ],
+      });
+      expect(subscription.servers.first.entryCountryCode, isNull);
+      expect(subscription.servers.last.entryCountryCode, 'RU');
+      expect(subscription.servers.last.engineProfileId, 'de-1-cascade');
+    });
+
     test('rejects unsupported schema versions', () {
       expect(
         () =>
