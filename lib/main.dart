@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:app_links/app_links.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/subscription/aexva_subscription_link.dart';
@@ -103,6 +104,7 @@ class _HomeScreenState extends State<HomeScreen> {
   VpnTrafficStats? _trafficStats;
 
   bool _isImporting = false;
+  bool _isRefreshingSubscription = false;
   bool _isRestoring = true;
   bool _hasSavedCredential = false;
   bool _isRemoving = false;
@@ -310,6 +312,79 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<AexvaSubscription?> _refreshSubscription() async {
+    if (_isRefreshingSubscription || _isImporting || _isRemoving) return null;
+    setState(() => _isRefreshingSubscription = true);
+    try {
+      final stored = await widget.credentialStore.readSubscriptionUrl();
+      if (stored == null) return null;
+      final subscription = await widget.subscriptionRepository.fetch(
+        Uri.parse(stored),
+      );
+      if (!mounted) return null;
+      setState(() {
+        _subscription = subscription;
+        _errorMessage = null;
+        if (!subscription.servers.any(
+          (server) => server.id == _selectedServerId,
+        )) {
+          _selectedServerId = subscription.servers.first.id;
+        }
+      });
+      return subscription;
+    } catch (_) {
+      if (mounted)
+        setState(() => _errorMessage = 'Не удалось обновить подписку.');
+      return null;
+    } finally {
+      if (mounted) setState(() => _isRefreshingSubscription = false);
+    }
+  }
+
+  Future<void> _showNativeLinks() async {
+    final subscription = await _refreshSubscription();
+    if (!mounted || subscription == null) return;
+    if (subscription.nativeLinks.isEmpty) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Ссылки для сторонних клиентов'),
+        content: SizedBox(
+          width: 400,
+          child: ListView.builder(
+            shrinkWrap: true,
+            itemCount: subscription.nativeLinks.length,
+            itemBuilder: (context, index) {
+              final link = subscription.nativeLinks[index];
+              final scheme = link.split('://').first.toUpperCase();
+              return ListTile(
+                title: Text('$scheme · ${index + 1}'),
+                trailing: IconButton(
+                  tooltip: 'Копировать',
+                  icon: const Icon(Icons.copy),
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: link));
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Ссылка скопирована')),
+                      );
+                    }
+                  },
+                ),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Закрыть'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _toggleVpn() async {
     final server = _selectedServer;
     if (server == null || !_isEngineReady || _isVpnActionInProgress) return;
@@ -460,6 +535,7 @@ class _HomeScreenState extends State<HomeScreen> {
               autocorrect: false,
               enabled:
                   !_isImporting &&
+                  !_isRefreshingSubscription &&
                   !_isRestoring &&
                   !_vpnActive &&
                   !_isVpnActionInProgress,
@@ -480,6 +556,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: FilledButton.icon(
                 onPressed:
                     _isImporting ||
+                        _isRefreshingSubscription ||
                         _isRestoring ||
                         _vpnActive ||
                         _isVpnActionInProgress
@@ -533,12 +610,44 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
             ],
+            if (subscription != null) ...[
+              TextButton.icon(
+                onPressed:
+                    _isRefreshingSubscription ||
+                        _isImporting ||
+                        _isRemoving ||
+                        _vpnActive
+                    ? null
+                    : () => unawaited(_refreshSubscription()),
+                icon: const Icon(Icons.refresh),
+                label: Text(
+                  _isRefreshingSubscription
+                      ? 'Обновление…'
+                      : 'Обновить подписку',
+                ),
+              ),
+              if (subscription.nativeLinks.isNotEmpty)
+                TextButton.icon(
+                  onPressed:
+                      _isRefreshingSubscription ||
+                          _isImporting ||
+                          _isRemoving ||
+                          _vpnActive
+                      ? null
+                      : _showNativeLinks,
+                  icon: const Icon(Icons.link),
+                  label: const Text('Ссылки для сторонних клиентов'),
+                ),
+            ],
             if (_hasSavedCredential) ...[
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton.icon(
-                  onPressed: _isRemoving || _isVpnActionInProgress
+                  onPressed:
+                      _isRemoving ||
+                          _isRefreshingSubscription ||
+                          _isVpnActionInProgress
                       ? null
                       : _removeSubscription,
                   icon: const Icon(Icons.delete_outline_rounded, size: 18),
@@ -703,6 +812,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         !_isEngineReady ||
                         _isVpnActionInProgress ||
                         _isImporting ||
+                        _isRefreshingSubscription ||
                         _isRestoring
                     ? null
                     : _toggleVpn,

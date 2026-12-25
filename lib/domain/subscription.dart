@@ -3,11 +3,13 @@ class AexvaSubscription {
     required this.id,
     required this.expiresAt,
     required this.servers,
+    this.nativeLinks = const [],
   });
 
   final String id;
   final DateTime expiresAt;
   final List<AexvaServer> servers;
+  final List<String> nativeLinks;
 
   factory AexvaSubscription.fromJson(Map<String, dynamic> json) {
     if (json['schema_version'] != 1) {
@@ -30,9 +32,22 @@ class AexvaSubscription {
       throw const FormatException('Invalid subscription expiry.');
     }
 
+    final rawLinks = json['native_links'];
+    final nativeLinks = <String>[];
+    if (rawLinks is List) {
+      for (final link in rawLinks) {
+        if (link is String &&
+            RegExp(r'^(vless|mierus|mieru|trojan|ss|hysteria2)://[^\s]+$')
+                .hasMatch(link)) {
+          nativeLinks.add(link);
+        }
+      }
+    }
+
     return AexvaSubscription(
       id: id,
       expiresAt: expiresAt.toUtc(),
+      nativeLinks: List.unmodifiable(nativeLinks),
       servers: rawServers
           .map((entry) {
             if (entry is! Map<String, dynamic>) {
