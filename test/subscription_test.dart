@@ -50,19 +50,22 @@ void main() {
       expect(subscription.servers.last.engineProfileId, 'de-1-cascade');
     });
 
-    test('native links are optional and only supported share schemes are kept', () {
-      expect(AexvaSubscription.fromJson(validDocument).nativeLinks, isEmpty);
-      final subscription = AexvaSubscription.fromJson({
-        ...validDocument,
-        'native_links': [
-          'vless://test@example.com:443',
-          'mierus://test:password@example.com?profile=DE&port=443&protocol=TCP',
-          'https://example.com',
-          1,
-        ],
-      });
-      expect(subscription.nativeLinks, hasLength(2));
-    });
+    test(
+      'native links are optional and only supported share schemes are kept',
+      () {
+        expect(AexvaSubscription.fromJson(validDocument).nativeLinks, isEmpty);
+        final subscription = AexvaSubscription.fromJson({
+          ...validDocument,
+          'native_links': [
+            'vless://test@example.com:443',
+            'mierus://test:password@example.com?profile=DE&port=443&protocol=TCP',
+            'https://example.com',
+            1,
+          ],
+        });
+        expect(subscription.nativeLinks, hasLength(2));
+      },
+    );
 
     test('rejects unsupported schema versions', () {
       expect(

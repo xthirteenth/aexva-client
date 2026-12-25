@@ -37,8 +37,9 @@ class AexvaSubscription {
     if (rawLinks is List) {
       for (final link in rawLinks) {
         if (link is String &&
-            RegExp(r'^(vless|mierus|mieru|trojan|ss|hysteria2)://[^\s]+$')
-                .hasMatch(link)) {
+            RegExp(
+              r'^(vless|mierus|mieru|trojan|ss|hysteria2)://[^\s]+$',
+            ).hasMatch(link)) {
           nativeLinks.add(link);
         }
       }
